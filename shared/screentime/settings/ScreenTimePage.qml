@@ -46,17 +46,17 @@ Page {
     readonly property real barMax: Math.max(60, ...bars.map(b => b.total))
     function pretty(s) {
         const m = Math.floor(s / 60)
-        return m >= 60 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : m >= 1 ? m + " min" : "< 1 min"
+        return m >= 60 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : m >= 1 ? m + " min" : s > 0 ? "< 1 min" : "0 min"
     }
     function short(s) {
         const m = Math.round(s / 60)
-        return m >= 60 ? (m / 60).toFixed(m >= 600 ? 0 : 1) + " h" : m + " m"
+        return m >= 60 ? (m / 60).toFixed(m >= 600 ? 0 : 1) + " h" : m + " min"
     }
     readonly property string compare: {
         if (totalBefore < 60 || before.length < n) return ""
         const pc = Math.round((total - totalBefore) / totalBefore * 100)
         const what = n === 1 ? "yesterday" : "the " + n + " days before"
-        return pc === 0 ? "the same as " + what : Math.abs(pc) + " % " + (pc > 0 ? "more" : "less") + " than " + what
+        return pc === 0 ? "the same as " + what : Math.abs(pc) + "% " + (pc > 0 ? "more" : "less") + " than " + what
     }
     note: usage.on === false ? "Screen time is off (All shells → Settings), so nothing is counted."
         : (n === 1 ? "Today: " + pretty(total) : "Last " + n + " days: " + pretty(total) + "  ·  about " + pretty(total / tracked) + " a day")
@@ -64,7 +64,6 @@ Page {
 
     header: [
         ButtonGroup {
-            Layout.leftMargin: 16
             Layout.bottomMargin: 12
             model: [{ id: "1", label: "Today", icon: "today" }, { id: "7", label: "7 days", icon: "date_range" },
                 { id: "30", label: "30 days", icon: "calendar_month" }]
@@ -78,8 +77,6 @@ Page {
         id: chart
         visible: page.n > 1
         Layout.fillWidth: true
-        Layout.leftMargin: 16
-        Layout.rightMargin: 16
         Layout.topMargin: 8
         implicitHeight: 180
         readonly property real gap: page.n > 7 ? 4 : 12
@@ -109,6 +106,7 @@ Page {
                 }
                 Rectangle {
                     id: bar
+                    visible: day.index >= page.bars.length - page.tracked   // (no stub for the days before counting began)
                     anchors.bottom: label.top
                     anchors.bottomMargin: 8
                     width: parent.width
@@ -130,7 +128,7 @@ Page {
         }
     }
 
-    Heading { text: page.n === 1 ? "Today" : "Apps, last " + page.n + " days" }
+    Heading { text: page.n === 1 ? "Apps today" : "Apps, last " + page.n + " days" }
     Txt {
         visible: page.apps.length === 0
         Layout.leftMargin: 16
@@ -140,28 +138,19 @@ Page {
     }
     Repeater {
         model: page.apps
-        ColumnLayout {
+        ListRow {
             id: app
             required property string modelData
             // looked up again once the desktop entries are read (opened as its own app, the page
             // comes up before they are)
             readonly property var entry: DesktopEntries.applications.values.length >= 0 ? DesktopEntries.heuristicLookup(modelData) : null
             readonly property real share: page.total > 0 ? page.today[modelData] / page.total : 0
-            Layout.fillWidth: true
-            spacing: 0
-            ListRow {
-                icon: "apps"
-                // the app's own icon when its desktop entry has one
-                image: !app.entry || !app.entry.icon ? "" : app.entry.icon.startsWith("/") ? "file://" + app.entry.icon : Quickshell.iconPath(app.entry.icon, true)
-                label: app.entry ? app.entry.name : app.modelData
-                help: page.pretty(page.today[app.modelData]) + (page.n > 1 ? "  (about " + page.pretty(page.today[app.modelData] / page.tracked) + " a day)" : "") + "   ·   " + Math.round(app.share * 100) + "%"
-            }
+            appIcon: entry && entry.icon ? entry.icon : modelData
+            label: entry ? entry.name : (page.usage.names || {})[modelData] || modelData
+            help: page.pretty(page.today[modelData]) + (page.n > 1 ? "  (about " + page.pretty(page.today[modelData] / page.tracked) + " a day)" : "") + "   ·   " + Math.round(share * 100) + "%"
             // its share of the day: M3's linear progress (4 px track, the active part primary)
-            Rectangle {
+            under: Rectangle {
                 Layout.fillWidth: true
-                Layout.leftMargin: 56
-                Layout.rightMargin: 16
-                Layout.bottomMargin: 8
                 implicitHeight: 4
                 radius: 2
                 color: Colors.secondary_container
